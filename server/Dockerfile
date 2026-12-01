@@ -8,14 +8,12 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# 离线安装：将 wheel 放到 server/wheels/（从有网机器下载）
-# 有网机器: pip download -r requirements.txt -d wheels/
-# 内网构建: docker build 时自动使用本地 wheels/
-COPY requirements.txt /app/
+# 离线安装：wheel 已预置在 server/wheels/，版本由 requirements.lock.txt 锁定
+COPY requirements.lock.txt /app/requirements.lock.txt
 COPY wheels/ /app/wheels/
 RUN pip install --no-cache-dir --no-index \
     --find-links=/app/wheels \
-    -r /app/requirements.txt
+    -r /app/requirements.lock.txt
 
 COPY . /app
 

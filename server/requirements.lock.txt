@@ -1,0 +1,7 @@
+# 离线锁定版本（通过 pip download 生成，含全部传递依赖）
+# 与 wheels/ 目录一一对应，内网安装用这个文件
+Django==4.2.16
+gunicorn==22.0.0
+asgiref==3.13.0
+sqlparse==0.6.1
+packaging==26.4

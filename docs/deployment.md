@@ -6,16 +6,30 @@
 - Skill 机器：Windows + Python 3.11（Runner 零第三方依赖）
 - AI 网关：内网可达的 OpenAI 兼容端点（如 `http://token/inference/v1`）
 
-## 一、准备离线 wheel
+## 一、离线 wheel（已预置）
 
-在有外网的机器（可与你当前 macOS 同版本 Python）执行：
+`server/wheels/` 目录已包含全部依赖的 wheel，且均为 `py3-none-any`（纯 Python，跨平台跨版本通用），
+可直接用于 Python 3.11 的 Docker 镜像，无需在有网机器重新下载。
+
+版本由 `server/requirements.lock.txt` 锁定，与 wheel 一一对应：
+
+| 包 | 版本 |
+|---|---|
+| Django | 4.2.16 |
+| gunicorn | 22.0.0 |
+| asgiref | 3.13.0 |
+| sqlparse | 0.6.1 |
+| packaging | 26.4 |
+
+完整性校验（拷贝到内网后可验证）：
 
 ```bash
-cd server
-pip download -r requirements.txt -d wheels/
+cd server/wheels
+shasum -a 256 -c SHA256SUMS.txt
+# 预期输出：每个 whl 均为 OK
 ```
 
-将整个 `skill_control` 目录拷贝到内网服务端。
+将整个 `skill_control` 目录拷贝到内网服务端即可。
 
 ## 二、准备基础镜像（如内网无 Docker Hub）
 

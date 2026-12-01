@@ -30,14 +30,20 @@
 
 ### 1. 内网服务端（控制端）
 
-```bash
-# 有网机器准备 wheel（一次性）
-cd server && pip download -r requirements.txt -d wheels/
+`server/wheels/` 已预置全部离线 wheel（均为 `py3-none-any`，跨 Linux/Windows 通用），
+`server/requirements.lock.txt` 已锁定版本，无需再联网下载。
 
-# 拷贝到内网后构建
+```bash
+# 直接拷贝到内网后构建
 docker compose up -d --build
 
 # 打开 http://<服务器IP>:8000
+```
+
+wheel 完整性校验（可选）：
+
+```bash
+cd server/wheels && shasum -a 256 -c SHA256SUMS.txt
 ```
 
 ### 2. Skill 机器（Runner）
