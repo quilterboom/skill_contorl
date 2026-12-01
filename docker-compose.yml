@@ -1,0 +1,34 @@
+services:
+  web:
+    build: ./server
+    image: skill-control-server:1.0.0
+    container_name: skill-control-web
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - skill-data:/app/data
+    environment:
+      SKILLCTRL_SECRET_KEY: "${SKILLCTRL_SECRET_KEY:-intranet-change-me}"
+      SKILLCTRL_ALLOWED_HOSTS: "*"
+      SKILLCTRL_MAX_CONCURRENT: "4"
+      SKILLCTRL_TICK: "2"
+      TZ: Asia/Shanghai
+
+  scheduler:
+    image: skill-control-server:1.0.0
+    container_name: skill-control-scheduler
+    restart: unless-stopped
+    command: python manage.py run_scheduler
+    volumes:
+      - skill-data:/app/data
+    environment:
+      SKILLCTRL_SECRET_KEY: "${SKILLCTRL_SECRET_KEY:-intranet-change-me}"
+      SKILLCTRL_MAX_CONCURRENT: "4"
+      SKILLCTRL_TICK: "2"
+      TZ: Asia/Shanghai
+    depends_on:
+      - web
+
+volumes:
+  skill-data:

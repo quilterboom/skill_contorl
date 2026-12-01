@@ -1,0 +1,8 @@
+server/.venv/
+server/data/*.sqlite3
+server/data/*.lock
+server/__pycache__/
+server/**/__pycache__/
+server/staticfiles/
+.DS_Store
+*.pyc

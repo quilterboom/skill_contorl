@@ -1,0 +1,39 @@
+{% extends "core/base.html" %}
+{% block title %}总览 - Skill 控制台{% endblock %}
+{% block content %}
+<h1>总览</h1>
+<p class="subtitle">集中管理本地 Skill 的定时执行，所有冲突在调度层统一裁决</p>
+
+<div class="stats">
+  <div class="stat accent"><div class="label">Skill 数</div><div class="value">{{ stats.skills }}</div></div>
+  <div class="stat"><div class="label">启用定时任务</div><div class="value">{{ stats.schedules }}</div></div>
+  <div class="stat success"><div class="label">Runner 在线</div><div class="value">{{ stats.runners_online }} / {{ stats.runners_total }}</div></div>
+  <div class="stat accent"><div class="label">执行中 / 上限</div><div class="value">{{ stats.running }} / {{ max_concurrent }}</div></div>
+  <div class="stat"><div class="label">待执行</div><div class="value">{{ stats.pending }}</div></div>
+  <div class="stat danger"><div class="label">今日失败</div><div class="value">{{ stats.failed_today }}</div></div>
+</div>
+
+<div class="section">
+  <div class="section-head"><h2>最近执行</h2><a href="{% url 'tasks' %}">查看全部 →</a></div>
+  {% if recent %}
+  <table>
+    <thead><tr><th>ID</th><th>Skill</th><th>状态</th><th>触发</th><th>Runner</th><th>开始时间</th><th>耗时</th></tr></thead>
+    <tbody>
+      {% for t in recent %}
+      <tr>
+        <td><a href="{% url 'task_detail' t.pk %}">#{{ t.id }}</a></td>
+        <td>{{ t.skill.name }}</td>
+        <td><span class="badge {% if t.status == 'success' %}success{% elif t.status == 'failed' or t.status == 'timeout' %}danger{% elif t.status == 'running' %}info{% else %}muted{% endif %}">{{ t.get_status_display }}</span></td>
+        <td>{{ t.get_trigger_display }}</td>
+        <td>{{ t.runner.name|default:"—" }}</td>
+        <td>{{ t.started_at|date:"m-d H:i"|default:"—" }}</td>
+        <td>{% if t.duration %}{{ t.duration|floatformat:1 }}s{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">还没有执行记录。去 Skill 页面手动触发一次试试。</div>
+  {% endif %}
+</div>
+{% endblock %}

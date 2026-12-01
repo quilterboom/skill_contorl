@@ -1,0 +1,35 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Skill 控制台{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="dot"></span> Skill 控制台</div>
+  <nav>
+    <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">总览</a>
+    <a href="{% url 'skills' %}" class="{% if 'skills' in request.resolver_match.url_name %}active{% endif %}">Skill</a>
+    <a href="{% url 'schedules' %}" class="{% if 'schedule' in request.resolver_match.url_name %}active{% endif %}">定时任务</a>
+    <a href="{% url 'tasks' %}" class="{% if 'task' in request.resolver_match.url_name %}active{% endif %}">执行记录</a>
+    <a href="{% url 'api_profiles' %}" class="{% if 'api_profile' in request.resolver_match.url_name %}active{% endif %}">AI 配置</a>
+    <a href="{% url 'runners' %}" class="{% if 'runner' in request.resolver_match.url_name %}active{% endif %}">Runner</a>
+  </nav>
+</header>
+<main class="container">
+  {% if messages %}
+    <div class="messages">
+      {% for message in messages %}
+        <div class="msg {{ message.tags }}">{{ message }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+<script src="{% static 'app.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

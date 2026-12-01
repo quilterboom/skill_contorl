@@ -1,0 +1,52 @@
+{% extends "core/base.html" %}
+{% block title %}Skill - Skill 控制台{% endblock %}
+{% block content %}
+<h1>Skill 列表</h1>
+<p class="subtitle">由 Runner 自动上报发现。名称取自 SKILL.md 的 name 字段。</p>
+
+<div class="section">
+  {% if items %}
+  <table>
+    <thead><tr><th>名称</th><th>Runner</th><th>执行命令</th><th>入口来源</th><th>状态</th><th style="width:220px">操作</th></tr></thead>
+    <tbody>
+      {% for s in items %}
+      <tr>
+        <td>
+          <strong>{{ s.name }}</strong>
+          {% if s.description %}<div class="desc-clamp" title="{{ s.description }}">{{ s.description }}</div>{% endif %}
+          <div class="code">{{ s.rel_path }}</div>
+        </td>
+        <td>{{ s.runner.name }}</td>
+        <td>
+          {% if s.effective_command %}<div class="code">{{ s.effective_command }}</div>
+          {% else %}<span class="badge info">Agent 模式（SKILL.md + AI）</span>{% endif %}
+          {% if s.entry_source == 'override' %}<span class="badge info">已覆盖</span>{% endif %}
+          {% if s.entry_source == 'agent' %}<span class="badge muted">AI 执行</span>{% endif %}
+        </td>
+        <td><span class="badge muted">{{ s.get_entry_source_display }}</span></td>
+        <td><span class="badge {% if s.enabled %}success{% else %}muted{% endif %}">{% if s.enabled %}启用{% else %}禁用{% endif %}</span></td>
+        <td>
+          <form class="inline" method="post" action="{% url 'skill_run' s.pk %}">
+            {% csrf_token %}<button class="btn small primary" type="submit">立即执行</button>
+          </form>
+          <form class="inline" method="post" action="{% url 'skill_toggle' s.pk %}">
+            {% csrf_token %}<button class="btn small" type="submit">{% if s.enabled %}禁用{% else %}启用{% endif %}</button>
+          </form>
+          <details style="display:inline">
+            <summary class="btn small">覆盖命令</summary>
+            <form method="post" action="{% url 'skill_override' s.pk %}" style="margin-top:8px;display:flex;gap:6px">
+              {% csrf_token %}
+              <input type="text" name="command_override" value="{{ s.command_override }}" placeholder="留空恢复自动探测">
+              <button class="btn small primary" type="submit">保存</button>
+            </form>
+          </details>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">还没有 Skill。启动 Runner 并让它完成一次心跳与 skill 上报后，列表会自动出现。</div>
+  {% endif %}
+</div>
+{% endblock %}

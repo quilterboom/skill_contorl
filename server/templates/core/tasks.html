@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}
+{% block title %}执行记录 - Skill 控制台{% endblock %}
+{% block content %}
+<h1>执行记录</h1>
+<p class="subtitle">最近 200 条。点 ID 查看完整日志。</p>
+
+<div class="section">
+  <div class="section-head filter-bar">
+    <a href="{% url 'tasks' %}" class="{% if not status_filter %}active{% endif %}">全部</a>
+    {% for value, label in status_choices %}
+    <a href="{% url 'tasks' %}?status={{ value }}" class="{% if status_filter == value %}active{% endif %}">{{ label }} ({{ status_counts.value }})</a>
+    {% endfor %}
+  </div>
+  {% if items %}
+  <table>
+    <thead><tr><th>ID</th><th>Skill</th><th>状态</th><th>触发</th><th>Runner</th><th>次数</th><th>开始时间</th><th>耗时</th><th>退出码</th></tr></thead>
+    <tbody>
+      {% for t in items %}
+      <tr>
+        <td><a href="{% url 'task_detail' t.pk %}">#{{ t.id }}</a></td>
+        <td>{{ t.skill.name }}</td>
+        <td><span class="badge {% if t.status == 'success' %}success{% elif t.status == 'failed' or t.status == 'timeout' %}danger{% elif t.status == 'running' %}info{% elif t.status == 'cancelled' %}warning{% else %}muted{% endif %}">{{ t.get_status_display }}</span></td>
+        <td>{{ t.get_trigger_display }}</td>
+        <td>{{ t.runner.name|default:"—" }}</td>
+        <td>{{ t.attempt }}</td>
+        <td>{{ t.started_at|date:"m-d H:i"|default:"—" }}</td>
+        <td>{% if t.duration %}{{ t.duration|floatformat:1 }}s{% else %}—{% endif %}</td>
+        <td>{% if t.exit_code or t.exit_code == 0 %}{{ t.exit_code }}{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">暂无执行记录。</div>{% endif %}
+</div>
+{% endblock %}

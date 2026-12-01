@@ -1,0 +1,31 @@
+{% extends "core/base.html" %}
+{% block title %}Runner - Skill 控制台{% endblock %}
+{% block content %}
+<h1>Runner</h1>
+<p class="subtitle">执行端机器。心跳超时 {{ timeout }} 秒视为离线。当前未启用鉴权，请确保服务仅内网可达。</p>
+
+<div class="section">
+  {% if items %}
+  <table>
+    <thead><tr><th>名称</th><th>机器标识</th><th>Skill 根目录</th><th>状态</th><th>最后心跳</th><th>Skill 数</th><th>操作</th></tr></thead>
+    <tbody>
+      {% for r in items %}
+      <tr>
+        <td><strong>{{ r.name }}</strong></td>
+        <td>{{ r.machine_id|default:"—" }}</td>
+        <td><span class="code">{{ r.skills_root|default:"—" }}</span></td>
+        <td><span class="badge {% if r.status == 'online' %}success{% else %}muted{% endif %}">{% if r.status == 'online' %}在线{% else %}离线{% endif %}</span></td>
+        <td>{{ r.last_heartbeat|date:"m-d H:i:s"|default:"—" }}</td>
+        <td>{{ r.skills.count }}</td>
+        <td>
+          <form class="inline" method="post" action="{% url 'runner_toggle' r.pk %}">
+            {% csrf_token %}<button class="btn small" type="submit">{% if r.enabled %}禁用{% else %}启用{% endif %}</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty">还没有 Runner。在 Skill 所在机器启动 runner.py 后会自动注册。</div>{% endif %}
+</div>
+{% endblock %}

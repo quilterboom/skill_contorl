@@ -1,0 +1,20 @@
+# Skill 控制台 Runner 配置
+# 复制为 config.yaml 后按实际情况修改
+
+# 内网服务端地址（控制台 Web 服务）
+server_url: http://127.0.0.1:8000
+
+# Runner 名称，留空自动使用主机名
+name: win-runner-01
+
+# Skill 根目录：下面每个子文件夹是一个 skill，含 SKILL.md
+skills_root: C:\skills
+
+# 轮询领取任务的间隔（秒）
+poll_interval: 3
+
+# 心跳间隔（秒）
+heartbeat_interval: 20
+
+# 重新扫描并上报 skill 清单的间隔（秒）
+scan_interval: 60
