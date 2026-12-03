@@ -1,11 +1,14 @@
 """Runner 调用的内部 API（无鉴权，仅内网）。全部返回 JSON。"""
 import json
 import logging
+import os
+import string
+from pathlib import Path
 
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .models import ApiProfile, Runner, TaskRun
 from .services import active_api_profile, claim_task, discover_skills, finish_task
@@ -39,15 +42,30 @@ def heartbeat(request):
     name = str(data.get("name", "")).strip()
     if not name:
         return _err("name 不能为空")
+    # 根目录由 Runner 上报，但保留控制台手工编辑的能力：
+    # 仅当机器上未手工配置过根目录时才写入上报值。
+    roots = data.get("skills_roots")
+    roots_text = ""
+    if isinstance(roots, list) and roots:
+        roots_text = "\n".join(str(x).strip() for x in roots if str(x).strip())[:4000]
+    single_root = str(data.get("skills_root", ""))[:500]
     runner, created = Runner.objects.update_or_create(
         name=name,
         defaults={
             "machine_id": str(data.get("machine_id", ""))[:200],
-            "skills_root": str(data.get("skills_root", ""))[:500],
             "last_heartbeat": timezone.now(),
             "status": Runner.STATUS_ONLINE,
         },
     )
+    changed = False
+    if roots_text and runner.skills_roots != roots_text:
+        runner.skills_roots = roots_text
+        changed = True
+    if not roots_text and single_root and not runner.skills_roots and runner.skills_root != single_root:
+        runner.skills_root = single_root
+        changed = True
+    if changed:
+        runner.save(update_fields=["skills_roots", "skills_root"])
     return _ok(created=created, server_time=timezone.now().isoformat())
 
 
@@ -94,6 +112,7 @@ def claim(request):
         "run_id": str(task.run_id),
         "skill_name": task.skill.name,
         "skill_path": task.skill.rel_path,
+        "root_index": task.skill.root_index,
         "entry_command": task.skill.effective_command(),
         "params": json.loads(task.params_json or "{}"),
         "timeout_seconds": task.timeout_seconds,
@@ -210,3 +229,72 @@ def cancel(request):
     if not cancel_task(task):
         return _err("任务状态不允许取消", status=409)
     return _ok()
+
+
+def _browser_roots() -> list[Path]:
+    """目录选择器允许浏览的根。默认全盘，可用环境变量收紧。"""
+    raw = os.environ.get("SKILLCTRL_FOLDER_ROOTS", "").strip()
+    if raw:
+        parts = []
+        for sep in (",", os.pathsep):
+            for part in raw.split(sep):
+                part = part.strip()
+                if part and part not in parts:
+                    parts.append(part)
+        roots = [Path(p).expanduser() for p in parts]
+    elif os.name == "nt":
+        roots = [Path(f"{letter}:\\") for letter in string.ascii_uppercase
+                 if os.path.exists(f"{letter}:\\")]
+    else:
+        roots = [Path("/")]
+    return [p.resolve() for p in roots if p.exists()]
+
+
+def _resolve_browser_path(raw: str) -> Path:
+    """把请求路径解析为允许的绝对路径，越界则拒绝。"""
+    p = Path(raw.strip()).expanduser()
+    if not p.is_absolute():
+        p = Path.home() / p
+    resolved = p.resolve()
+    roots = _browser_roots()
+    if not roots or not any(
+        resolved == root or root in resolved.parents for root in roots
+    ):
+        raise ValueError("路径不在允许浏览的范围内")
+    if not resolved.is_dir():
+        raise ValueError("目录不存在或不是文件夹")
+    return resolved
+
+
+@require_GET
+def fs_dirs(request):
+    """目录选择器：列出某个目录下的子目录（含隐藏目录）。"""
+    raw = request.GET.get("path", "").strip()
+    if not raw or raw == "__drives__":
+        roots = _browser_roots()
+        if os.name == "nt":
+            return _ok(
+                current="",
+                parent=None,
+                dirs=[{"name": str(p), "path": str(p)} for p in roots],
+            )
+        return _ok(
+            current="",
+            parent=None,
+            dirs=[{"name": str(p), "path": str(p)} for p in roots],
+        )
+    try:
+        target = _resolve_browser_path(raw)
+    except (ValueError, OSError) as exc:
+        return _err(str(exc))
+    parent = target.parent if target.parent != target else None
+    dirs = []
+    with os.scandir(target) as it:
+        for entry in it:
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    dirs.append({"name": entry.name, "path": str(Path(entry.path))})
+            except OSError:
+                continue
+    dirs.sort(key=lambda d: d["name"].lower())
+    return _ok(current=str(target), parent=str(parent) if parent else None, dirs=dirs)

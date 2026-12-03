@@ -8,7 +8,12 @@ server_url: http://127.0.0.1:8000
 name: win-runner-01
 
 # Skill 根目录：下面每个子文件夹是一个 skill，含 SKILL.md
+# 单根目录写法：
 skills_root: C:\skills
+#
+# 多根目录写法（二选一，用 | 分隔；也支持 ["C:\\skills", "D:\\more-skills"]）：
+# skills_roots: C:\skills | D:\more-skills | C:\Users\lyp\.workbuddy\skills
+# 多根目录时按序号区分同名 skill，执行任务时自动定位到对应根目录
 
 # 轮询领取任务的间隔（秒）
 poll_interval: 3

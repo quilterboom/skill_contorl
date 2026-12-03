@@ -20,6 +20,10 @@
 | asgiref | 3.13.0 |
 | sqlparse | 0.6.1 |
 | packaging | 26.4 |
+| whitenoise | 6.8.2 |
+
+> Web UI 的 CSS/JS 由 whitenoise 中间件提供（`DEBUG=0` 下也生效），无需额外部署 nginx。
+> 本地模式和 Docker 模式行为一致。
 
 完整性校验（拷贝到内网后可验证）：
 
@@ -79,6 +83,18 @@ poll_interval: 3
 heartbeat_interval: 20
 scan_interval: 60
 ```
+
+多根目录用 `skills_roots`（`|` 分隔），同名 skill 不会被覆盖：
+
+```yaml
+skills_root: C:\skills
+skills_roots: C:\skills | D:\more-skills | C:\Users\lyp\.workbuddy\skills
+```
+
+也可命令行传多路径：`python runner.py --skills-root "C:\skills|D:\more-skills"`。
+Runner 在 Web 页面的「Runner」页可编辑名称、机器标识、根目录、启用状态；心跳只更新在线状态，不会覆盖手工编辑。
+
+根目录不必手输：表单里的「选择 / 添加目录」会打开文件夹浏览弹窗，逐层点选即可加入；「已上报」快捷标签可直接点选 Runner 上报过的路径（适合远端机器）。浏览的是**控制端所在机器**的目录，默认可浏览全盘；如需限制范围，设置环境变量 `SKILLCTRL_FOLDER_ROOTS`（多个路径用 `,` 或 `;` 分隔），重启控制端生效。
 
 4. 组织 skill 目录：
 

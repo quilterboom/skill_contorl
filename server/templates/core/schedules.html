@@ -1,18 +1,19 @@
 {% extends "core/base.html" %}
 {% block title %}定时任务 - Skill 控制台{% endblock %}
+{% block crumb %}定时任务{% endblock %}
+{% block page_title %}定时任务{% endblock %}
+{% block page_subtitle %}{{ cron_help }}。同互斥组的任务串行，不会同时执行{% endblock %}
+{% block page_actions %}
+<form class="inline" method="post" action="{% url 'schedule_recalc' %}">
+  {% csrf_token %}<button class="btn" type="submit"><svg class="icon"><use href="#i-refresh"/></svg> 刷新触发时间</button>
+</form>
+{% endblock %}
 {% block content %}
-<h1>定时任务</h1>
-<p class="subtitle">Cron 表达式：{{ cron_help }}。同互斥组的任务串行，不会同时执行。</p>
 
-<div class="section">
+<section class="section">
   <div class="section-head">
-    <h2>{% if editing %}编辑任务：{{ editing.name }}{% else %}新建任务{% endif %}</h2>
-    <div>
-      {% if editing %}<a class="btn small" href="{% url 'schedules' %}">取消编辑</a>{% endif %}
-      <form class="inline" method="post" action="{% url 'schedule_recalc' %}">
-        {% csrf_token %}<button class="btn small" type="submit">刷新触发时间</button>
-      </form>
-    </div>
+    <h2><svg class="icon"><use href="#i-{% if editing %}edit{% else %}plus{% endif %}"/></svg> {% if editing %}编辑任务：{{ editing.name }}{% else %}新建任务{% endif %}</h2>
+    {% if editing %}<a class="btn small" href="{% url 'schedules' %}">取消编辑</a>{% endif %}
   </div>
   <form method="post" action="{% url 'schedule_save' %}">
     {% csrf_token %}
@@ -28,51 +29,64 @@
         <option value="interval" {% if editing.kind == 'interval' %}selected{% endif %}>固定间隔</option>
         <option value="once" {% if editing.kind == 'once' %}selected{% endif %}>单次执行</option>
       </select></div>
-      <div class="field"><label>Cron 表达式</label><input name="cron_expr" value="{{ editing.cron_expr|default:'0 9 * * *' }}"></div>
+      <div class="field"><label>Cron 表达式</label><input name="cron_expr" value="{{ editing.cron_expr|default:'0 9 * * *' }}" placeholder="0 9 * * 1-5"></div>
       <div class="field"><label>间隔秒数</label><input type="number" name="interval_seconds" value="{{ editing.interval_seconds|default:3600 }}" min="1"></div>
       <div class="field"><label>单次执行时间</label><input type="datetime-local" name="run_at" value="{{ editing.run_at|date:'Y-m-d\\TH:i' }}"></div>
       <div class="field"><label>互斥组（留空按 Skill 串行）</label><input name="mutex_group" value="{{ editing.mutex_group|default:'' }}" placeholder="例如：tencent-docs"></div>
       <div class="field"><label>最大重试</label><input type="number" name="max_retries" value="{{ editing.max_retries|default:2 }}" min="0"></div>
       <div class="field"><label>超时秒数</label><input type="number" name="timeout_seconds" value="{{ editing.timeout_seconds|default:3600 }}" min="1"></div>
-      <div class="field"><label class="checkbox"><input type="checkbox" name="enabled" {% if editing.enabled or not editing %}checked{% endif %} style="width:auto"> 启用</label></div>
+      <div class="field checkbox"><input type="checkbox" name="enabled" id="sch_enabled" {% if editing.enabled or not editing %}checked{% endif %}><label for="sch_enabled">启用该任务</label></div>
     </div>
-    <div class="field" style="margin-bottom:12px"><label>参数 JSON（以 SKILL_PARAMS 环境变量注入）</label><textarea name="params_json" rows="2">{{ editing.params_json|default:'{}' }}</textarea></div>
-    <button class="btn primary" type="submit">保存任务</button>
+    <div class="field" style="margin-bottom:16px"><label>参数 JSON（以 SKILL_PARAMS 环境变量注入）</label><textarea name="params_json" rows="2" placeholder="{}">{{ editing.params_json|default:'{}' }}</textarea></div>
+    <button class="btn primary" type="submit"><svg class="icon"><use href="#i-check"/></svg> 保存任务</button>
   </form>
-</div>
+</section>
 
-<div class="section">
-  <div class="section-head"><h2>已有任务</h2><span class="subtitle" style="margin:0">共 {{ items|length }} 个</span></div>
-  {% if items %}
-  <table>
-    <thead><tr><th>名称</th><th>Skill</th><th>类型</th><th>表达式</th><th>互斥组</th><th>下次触发</th><th>状态</th><th>操作</th></tr></thead>
-    <tbody>
-      {% for s in items %}
-      <tr>
-        <td><strong>{{ s.name }}</strong></td>
-        <td>{{ s.skill.name }}</td>
-        <td>{{ s.get_kind_display }}</td>
-        <td>
-          {% if s.kind == 'cron' %}<span class="code">{{ s.cron_expr }}</span>
-          {% elif s.kind == 'interval' %}{{ s.interval_seconds }} 秒
-          {% else %}{{ s.run_at|date:"m-d H:i"|default:"—" }}{% endif %}
-        </td>
-        <td><span class="code">{{ s.effective_mutex_group }}</span></td>
-        <td>{{ s.next_run_at|date:"m-d H:i"|default:"—" }}</td>
-        <td><span class="badge {% if s.enabled %}success{% else %}muted{% endif %}">{% if s.enabled %}启用{% else %}禁用{% endif %}</span></td>
-        <td>
-          <a class="btn small" href="{% url 'schedules' %}?edit={{ s.pk }}">编辑</a>
-          <form class="inline" method="post" action="{% url 'schedule_toggle' s.pk %}">
-            {% csrf_token %}<button class="btn small" type="submit">{% if s.enabled %}禁用{% else %}启用{% endif %}</button>
-          </form>
-          <form class="inline" method="post" action="{% url 'schedule_delete' s.pk %}" data-confirm="确定删除任务「{{ s.name }}」？">
-            {% csrf_token %}<button class="btn small danger" type="submit">删除</button>
-          </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}<div class="empty">还没有定时任务。</div>{% endif %}
-</div>
+<section class="section">
+  <div class="section-head">
+    <h2><svg class="icon"><use href="#i-activity"/></svg> 今日时间线</h2>
+    <span class="badge muted">{{ today|date:"Y-m-d" }} · {{ items|length }} 个任务 · {{ timeline|length }} 个触发点{% if timeline_truncated %}（已截断，仅显示前 200 个）{% endif %}</span>
+  </div>
+  <div class="form-hint" style="padding:0 20px 4px">按本地时区展开今天所有触发点；间隔任务按「下次触发时间」对齐，已过去的触发点置灰。</div>
+  {% if timeline %}
+  <div class="timeline">
+    {% for e in timeline %}
+      {% ifchanged e.time|date:"H" %}<div class="tl-hour">{{ e.time|date:"H:00" }}</div>{% endifchanged %}
+      <div class="tl-item {% if e.past %}past{% endif %} {% if e.is_next %}next{% endif %} {% if not e.schedule.enabled %}disabled{% endif %}">
+        <div class="tl-time">{{ e.time|date:"H:i" }}</div>
+        <div class="tl-axis"><i></i></div>
+        <div class="tl-body">
+          <div class="tl-title">
+            {{ e.schedule.name }}
+            {% if e.is_next %}<span class="badge info">即将触发</span>{% endif %}
+            {% if not e.schedule.enabled %}<span class="badge muted">已禁用</span>{% endif %}
+          </div>
+          <div class="tl-meta">{{ e.skill.name }} · {{ e.schedule.get_kind_display }} · 互斥组 {{ e.schedule.effective_mutex_group }}</div>
+        </div>
+        <div class="tl-actions">{% include "core/_schedule_actions.html" with s=e.schedule %}</div>
+      </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><svg class="icon"><use href="#i-clock"/></svg><div>今天没有触发点</div><div style="margin-top:6px;font-size:12px">创建定时任务后，这里会按当天时间展开</div></div>
+  {% endif %}
+
+  {% if orphans %}
+  <div class="tl-orphans">
+    <div class="tl-orphans-head">今天没有触发点（{{ orphans|length }}），仍可编辑或启停</div>
+    {% for s in orphans %}
+    <div class="tl-item disabled">
+      <div class="tl-time code">—</div>
+      <div class="tl-axis"><i></i></div>
+      <div class="tl-body">
+        <div class="tl-title">{{ s.name }}{% if not s.enabled %} <span class="badge muted">已禁用</span>{% endif %}</div>
+        <div class="tl-meta">{{ s.skill.name }} · {{ s.get_kind_display }} · 下次 {{ s.next_run_at|date:"m-d H:i"|default:"—" }}</div>
+      </div>
+      <div class="tl-actions">{% include "core/_schedule_actions.html" with s=s %}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
 {% endblock %}

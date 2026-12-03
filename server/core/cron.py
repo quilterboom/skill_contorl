@@ -3,7 +3,7 @@
 支持 *、逗号列表、范围 a-b、步长 */n、a-b/n。
 不引入第三方依赖，便于离线部署。
 """
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 
 class CronParseError(ValueError):
@@ -131,3 +131,46 @@ def next_fire_time(expr, after=None):
             continue
         return candidate
     raise CronParseError("找不到满足条件的触发时间，请检查 cron 表达式")
+
+
+def fire_times_between(expr, start, end):
+    """返回 [start, end) 区间内的所有触发时间（naive，本地时区）。
+
+    供当天时间线展示使用；按天/时/分直接展开，不逐分钟空转。
+    """
+    minutes, hours, days, months, weekdays = parse_cron(expr)
+    results = []
+    day = start.date()
+    end_day = end.date()
+    while day <= end_day:
+        if day.month in months and _day_matches(
+            datetime.combine(day, time.min), days, weekdays
+        ):
+            for hour in sorted(hours):
+                for minute in sorted(minutes):
+                    candidate = datetime.combine(day, time(hour, minute))
+                    if start <= candidate < end:
+                        results.append(candidate)
+        day += timedelta(days=1)
+    return results
+
+
+def interval_times_between(anchor, interval_seconds, start, end):
+    """返回 [start, end) 内按固定间隔触发的时间点（naive）。
+
+    anchor 是间隔计算的基准点（通常用 schedule.next_run_at）。
+    """
+    if interval_seconds < 1:
+        raise CronParseError("间隔秒数必须 >= 1")
+    step = timedelta(seconds=interval_seconds)
+    anchor = anchor.replace(second=0, microsecond=0)
+    start = start.replace(second=0, microsecond=0)
+    elapsed = (start - anchor).total_seconds()
+    # 从 anchor 起的第 k 个间隔点，取第一个不早于 start 的
+    k = max(0, int(elapsed // interval_seconds) + (1 if elapsed % interval_seconds else 0))
+    current = anchor + k * step
+    results = []
+    while current < end:
+        results.append(current)
+        current += step
+    return results

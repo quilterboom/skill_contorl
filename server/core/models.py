@@ -17,7 +17,8 @@ class Runner(models.Model):
 
     name = models.CharField("名称", max_length=100, unique=True)
     machine_id = models.CharField("机器标识", max_length=200, blank=True, default="")
-    skills_root = models.CharField("Skill 根目录", max_length=500, blank=True, default="")
+    skills_root = models.CharField("Skill 根目录（兼容单值）", max_length=500, blank=True, default="")
+    skills_roots = models.TextField("Skill 根目录列表", blank=True, default="", help_text="每行一个目录，留空则使用单值根目录")
     status = models.CharField("状态", max_length=20, choices=STATUS_CHOICES, default=STATUS_OFFLINE)
     last_heartbeat = models.DateTimeField("最后心跳", null=True, blank=True)
     enabled = models.BooleanField("启用", default=True)
@@ -38,6 +39,13 @@ class Runner(models.Model):
     @property
     def display_status(self):
         return self.STATUS_ONLINE if self.is_alive(_heartbeat_timeout()) else self.STATUS_OFFLINE
+
+    def root_list(self):
+        """返回配置的所有根目录（兼容旧的 skills_root 单值）。"""
+        roots = [line.strip() for line in self.skills_roots.splitlines() if line.strip()]
+        if roots:
+            return roots
+        return [self.skills_root.strip()] if self.skills_root.strip() else []
 
 
 def _heartbeat_timeout():
@@ -62,6 +70,7 @@ class Skill(models.Model):
     name = models.CharField("名称", max_length=200)
     description = models.TextField("描述", blank=True, default="")
     rel_path = models.CharField("相对路径", max_length=500, help_text="相对 skills_root 的目录名")
+    root_index = models.PositiveIntegerField("根目录序号", default=0, help_text="多根目录时属于第几个（从 0 开始）")
     entry_command = models.CharField("执行命令", max_length=1000, blank=True, default="")
     entry_source = models.CharField("入口来源", max_length=20, choices=ENTRY_SOURCE_CHOICES, default=ENTRY_CONVENTION)
     command_override = models.CharField("命令覆盖", max_length=1000, blank=True, default="", help_text="留空则使用自动探测的入口")
@@ -72,7 +81,7 @@ class Skill(models.Model):
     class Meta:
         verbose_name = "Skill"
         verbose_name_plural = "Skill"
-        unique_together = [("runner", "name")]
+        unique_together = [("runner", "name", "root_index")]
 
     def __str__(self):
         return f"{self.name} ({self.runner.name})"

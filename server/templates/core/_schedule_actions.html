@@ -1,0 +1,7 @@
+<a class="btn small" href="{% url 'schedules' %}?edit={{ s.pk }}"><svg class="icon"><use href="#i-edit"/></svg> 编辑</a>
+<form class="inline" method="post" action="{% url 'schedule_toggle' s.pk %}">
+  {% csrf_token %}<button class="btn small" type="submit">{% if s.enabled %}禁用{% else %}启用{% endif %}</button>
+</form>
+<form class="inline" method="post" action="{% url 'schedule_delete' s.pk %}" data-confirm="确定删除任务「{{ s.name }}」？">
+  {% csrf_token %}<button class="btn small danger" type="submit" aria-label="删除"><svg class="icon"><use href="#i-trash"/></svg></button>
+</form>

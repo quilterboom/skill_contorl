@@ -1,39 +1,74 @@
 {% extends "core/base.html" %}
 {% block title %}总览 - Skill 控制台{% endblock %}
+{% block crumb %}总览{% endblock %}
+{% block page_title %}总览{% endblock %}
+{% block page_subtitle %}集中管理本地 Skill 的定时执行，所有冲突在调度层统一裁决{% endblock %}
+{% block page_actions %}
+<a class="btn" href="{% url 'tasks' %}"><svg class="icon"><use href="#i-activity"/></svg> 执行记录</a>
+<a class="btn primary" href="{% url 'schedules' %}"><svg class="icon"><use href="#i-plus"/></svg> 新建定时任务</a>
+{% endblock %}
 {% block content %}
-<h1>总览</h1>
-<p class="subtitle">集中管理本地 Skill 的定时执行，所有冲突在调度层统一裁决</p>
 
 <div class="stats">
-  <div class="stat accent"><div class="label">Skill 数</div><div class="value">{{ stats.skills }}</div></div>
-  <div class="stat"><div class="label">启用定时任务</div><div class="value">{{ stats.schedules }}</div></div>
-  <div class="stat success"><div class="label">Runner 在线</div><div class="value">{{ stats.runners_online }} / {{ stats.runners_total }}</div></div>
-  <div class="stat accent"><div class="label">执行中 / 上限</div><div class="value">{{ stats.running }} / {{ max_concurrent }}</div></div>
-  <div class="stat"><div class="label">待执行</div><div class="value">{{ stats.pending }}</div></div>
-  <div class="stat danger"><div class="label">今日失败</div><div class="value">{{ stats.failed_today }}</div></div>
+  <div class="stat info">
+    <div class="stat-top"><span class="label">Skill 数</span><span class="stat-icon"><svg class="icon"><use href="#i-box"/></svg></span></div>
+    <div class="value">{{ stats.skills }}</div>
+    <div class="foot">由 Runner 自动上报发现</div>
+  </div>
+  <div class="stat">
+    <div class="stat-top"><span class="label">启用定时任务</span><span class="stat-icon"><svg class="icon"><use href="#i-clock"/></svg></span></div>
+    <div class="value">{{ stats.schedules }}</div>
+    <div class="foot">统一调度源管理</div>
+  </div>
+  <div class="stat success">
+    <div class="stat-top"><span class="label">Runner 在线</span><span class="stat-icon"><svg class="icon"><use href="#i-server"/></svg></span></div>
+    <div class="value">{{ stats.runners_online }} <span style="font-size:16px;color:var(--muted);font-weight:400">/ {{ stats.runners_total }}</span></div>
+    <div class="foot">心跳实时检测</div>
+  </div>
+  <div class="stat warning">
+    <div class="stat-top"><span class="label">执行中 / 上限</span><span class="stat-icon"><svg class="icon"><use href="#i-activity"/></svg></span></div>
+    <div class="value">{{ stats.running }} <span style="font-size:16px;color:var(--muted);font-weight:400">/ {{ max_concurrent }}</span></div>
+    <div class="foot">全局并发配额</div>
+  </div>
+  <div class="stat info">
+    <div class="stat-top"><span class="label">待执行</span><span class="stat-icon"><svg class="icon"><use href="#i-inbox"/></svg></span></div>
+    <div class="value">{{ stats.pending }}</div>
+    <div class="foot">队列中等待领取</div>
+  </div>
+  <div class="stat danger">
+    <div class="stat-top"><span class="label">今日失败</span><span class="stat-icon"><svg class="icon"><use href="#i-alert"/></svg></span></div>
+    <div class="value">{{ stats.failed_today }}</div>
+    <div class="foot">点开记录查看日志</div>
+  </div>
 </div>
 
-<div class="section">
-  <div class="section-head"><h2>最近执行</h2><a href="{% url 'tasks' %}">查看全部 →</a></div>
+<section class="section">
+  <div class="section-head">
+    <h2><svg class="icon"><use href="#i-activity"/></svg> 最近执行</h2>
+    <a class="btn small" href="{% url 'tasks' %}">查看全部 <svg class="icon"><use href="#i-chevron"/></svg></a>
+  </div>
   {% if recent %}
-  <table>
-    <thead><tr><th>ID</th><th>Skill</th><th>状态</th><th>触发</th><th>Runner</th><th>开始时间</th><th>耗时</th></tr></thead>
-    <tbody>
-      {% for t in recent %}
-      <tr>
-        <td><a href="{% url 'task_detail' t.pk %}">#{{ t.id }}</a></td>
-        <td>{{ t.skill.name }}</td>
-        <td><span class="badge {% if t.status == 'success' %}success{% elif t.status == 'failed' or t.status == 'timeout' %}danger{% elif t.status == 'running' %}info{% else %}muted{% endif %}">{{ t.get_status_display }}</span></td>
-        <td>{{ t.get_trigger_display }}</td>
-        <td>{{ t.runner.name|default:"—" }}</td>
-        <td>{{ t.started_at|date:"m-d H:i"|default:"—" }}</td>
-        <td>{% if t.duration %}{{ t.duration|floatformat:1 }}s{% else %}—{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>ID</th><th>Skill</th><th>状态</th><th>触发</th><th>Runner</th><th>开始时间</th><th>耗时</th></tr></thead>
+      <tbody>
+        {% for t in recent %}
+        <tr>
+          <td><a href="{% url 'task_detail' t.pk %}">#{{ t.id }}</a></td>
+          <td><strong>{{ t.skill.name }}</strong></td>
+          <td><span class="badge {% if t.status == 'success' %}success{% elif t.status == 'failed' or t.status == 'timeout' %}danger{% elif t.status == 'running' %}info{% elif t.status == 'cancelled' %}warning{% else %}muted{% endif %}">{{ t.get_status_display }}</span></td>
+          <td>{{ t.get_trigger_display }}</td>
+          <td>{{ t.runner.name|default:"—" }}</td>
+          <td>{{ t.started_at|date:"m-d H:i"|default:"—" }}</td>
+          <td>{% if t.duration %}<span class="code">{{ t.duration|floatformat:1 }}s</span>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
   {% else %}
-  <div class="empty">还没有执行记录。去 Skill 页面手动触发一次试试。</div>
+  <div class="empty"><svg class="icon"><use href="#i-inbox"/></svg><div>还没有执行记录</div><div style="margin-top:6px;font-size:12px">去 Skill 页面手动触发一次试试</div></div>
   {% endif %}
-</div>
+</section>
+
 {% endblock %}

@@ -1,31 +1,120 @@
 {% extends "core/base.html" %}
 {% block title %}Runner - Skill 控制台{% endblock %}
+{% block crumb %}Runner{% endblock %}
+{% block page_title %}Runner{% endblock %}
+{% block page_subtitle %}执行端机器，心跳超时 {{ timeout }} 秒视为离线。当前未启用鉴权，请确保服务仅内网可达{% endblock %}
+{% block page_actions %}
+<a class="btn primary" href="{% url 'runners' %}"><svg class="icon"><use href="#i-plus"/></svg> 新建 Runner</a>
+{% endblock %}
 {% block content %}
-<h1>Runner</h1>
-<p class="subtitle">执行端机器。心跳超时 {{ timeout }} 秒视为离线。当前未启用鉴权，请确保服务仅内网可达。</p>
 
-<div class="section">
+<section class="section">
+  <div class="section-head">
+    <h2><svg class="icon"><use href="#i-{% if editing %}edit{% else %}plus{% endif %}"/></svg> {% if editing %}编辑 Runner：{{ editing.name }}{% else %}新建 Runner{% endif %}</h2>
+    {% if editing %}<a class="btn small" href="{% url 'runners' %}">取消编辑</a>{% endif %}
+  </div>
+  <form method="post" action="{% url 'runner_save' %}">
+    {% csrf_token %}
+    <input type="hidden" name="pk" value="{{ editing.pk|default:'' }}">
+    <div class="grid-form">
+      <div class="field"><label>名称 *</label><input name="name" required value="{{ editing.name|default:'' }}" placeholder="例如：win-dev-01"></div>
+      <div class="field"><label>机器标识</label><input name="machine_id" value="{{ editing.machine_id|default:'' }}" placeholder="Windows/AMD64/HOSTNAME"></div>
+      <div class="field">
+        <label>Skill 根目录（单值，兼容旧版）</label>
+        <div class="picker-inline">
+          <input id="skills_root" name="skills_root" value="{{ editing.skills_root|default:'' }}" placeholder="~/.workbuddy/skills">
+          <button type="button" class="btn small" data-folder-picker="skills_root" data-picker-mode="single"><svg class="icon"><use href="#i-folder"/></svg> 选择</button>
+        </div>
+      </div>
+      <div class="field checkbox"><input type="checkbox" name="enabled" id="runner_enabled" {% if editing.enabled or not editing %}checked{% endif %}><label for="runner_enabled">启用</label></div>
+    </div>
+    <div class="field" style="margin-bottom:16px">
+      <label>Skill 根目录列表（每行一个，优先于单值）</label>
+      <div class="picker-inline top">
+        <textarea id="skills_roots" name="skills_roots" rows="3" placeholder="C:\Users\lyp\.workbuddy\skills&#10;D:\my-skills&#10;/opt/company-skills">{{ editing.skills_roots|default:'' }}</textarea>
+        <button type="button" class="btn small" data-folder-picker="skills_roots" data-picker-mode="append"><svg class="icon"><use href="#i-folder"/></svg> 添加目录</button>
+      </div>
+      <div class="form-hint">点击「添加目录」浏览选择，可重复添加多个；也能直接编辑文本。同名 Skill 按「名称 + 根目录序号」区分。修改后需重启 Runner 生效。</div>
+      {% if known_roots %}
+      <div class="quick-roots">
+        <span>已上报：</span>
+        {% for root in known_roots %}
+        <button type="button" class="chip" data-root="{{ root }}" title="点击加入根目录列表">{{ root }}</button>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    <button class="btn primary" type="submit"><svg class="icon"><use href="#i-check"/></svg> 保存 Runner</button>
+  </form>
+</section>
+
+<section class="section">
+  <div class="section-head"><h2><svg class="icon"><use href="#i-server"/></svg> 已有 Runner</h2><span class="badge muted">共 {{ items|length }} 个</span></div>
   {% if items %}
-  <table>
-    <thead><tr><th>名称</th><th>机器标识</th><th>Skill 根目录</th><th>状态</th><th>最后心跳</th><th>Skill 数</th><th>操作</th></tr></thead>
-    <tbody>
-      {% for r in items %}
-      <tr>
-        <td><strong>{{ r.name }}</strong></td>
-        <td>{{ r.machine_id|default:"—" }}</td>
-        <td><span class="code">{{ r.skills_root|default:"—" }}</span></td>
-        <td><span class="badge {% if r.status == 'online' %}success{% else %}muted{% endif %}">{% if r.status == 'online' %}在线{% else %}离线{% endif %}</span></td>
-        <td>{{ r.last_heartbeat|date:"m-d H:i:s"|default:"—" }}</td>
-        <td>{{ r.skills.count }}</td>
-        <td>
-          <form class="inline" method="post" action="{% url 'runner_toggle' r.pk %}">
-            {% csrf_token %}<button class="btn small" type="submit">{% if r.enabled %}禁用{% else %}启用{% endif %}</button>
-          </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}<div class="empty">还没有 Runner。在 Skill 所在机器启动 runner.py 后会自动注册。</div>{% endif %}
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>名称</th><th>机器标识</th><th>Skill 根目录</th><th>状态</th><th>最后心跳</th><th>Skill 数</th><th>操作</th></tr></thead>
+      <tbody>
+        {% for r in items %}
+        <tr>
+          <td><strong>{{ r.name }}</strong>{% if not r.enabled %} <span class="badge muted">已禁用</span>{% endif %}</td>
+          <td>{{ r.machine_id|default:"—" }}</td>
+          <td>
+            {% with roots=r.root_list %}
+              {% if roots %}
+                {% for root in roots %}<div class="code" style="margin-bottom:3px">{{ root }}</div>{% endfor %}
+              {% else %}—{% endif %}
+            {% endwith %}
+          </td>
+          <td><span class="badge {% if r.status == 'online' %}success{% else %}muted{% endif %}">{% if r.status == 'online' %}在线{% else %}离线{% endif %}</span></td>
+          <td>{{ r.last_heartbeat|date:"m-d H:i:s"|default:"—" }}</td>
+          <td><span class="badge muted">{{ r.skills.count }}</span></td>
+          <td>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <a class="btn small" href="{% url 'runners' %}?edit={{ r.pk }}"><svg class="icon"><use href="#i-edit"/></svg> 编辑</a>
+              <form class="inline" method="post" action="{% url 'runner_toggle' r.pk %}">
+                {% csrf_token %}<button class="btn small" type="submit">{% if r.enabled %}禁用{% else %}启用{% endif %}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty"><svg class="icon"><use href="#i-server"/></svg><div>还没有 Runner</div><div style="margin-top:6px;font-size:12px">在 Skill 所在机器启动 runner.py 后会自动注册，也可直接用上方表单新建</div></div>{% endif %}
+</section>
+
+<!-- 文件夹选择器 -->
+<div class="modal-backdrop" id="folderPicker" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="选择文件夹">
+    <div class="modal-head">
+      <h3><svg class="icon"><use href="#i-folder"/></svg> 选择文件夹</h3>
+      <button type="button" class="icon-btn" data-picker-close aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="picker-nav">
+        <button type="button" class="btn small" id="pickerUp">↑ 上级</button>
+        <input id="pickerPath" placeholder="可直接粘贴完整路径">
+        <button type="button" class="btn small" id="pickerGo">跳转</button>
+      </div>
+      <div class="picker-hint" id="pickerHint">浏览的是控制端所在机器的目录；远端 Runner 可点下方「已上报」里的路径。</div>
+      {% if known_roots %}
+      <div class="picker-quick">
+        <span>已上报目录：</span>
+        {% for root in known_roots %}<button type="button" class="chip" data-picker-root="{{ root }}">{{ root }}</button>{% endfor %}
+      </div>
+      {% endif %}
+      <div class="picker-list" id="pickerList"><div class="picker-loading">加载中…</div></div>
+    </div>
+    <div class="modal-foot">
+      <div class="picker-current" id="pickerCurrent">当前目录：—</div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-picker-close>取消</button>
+        <button type="button" class="btn primary" id="pickerConfirm"><svg class="icon"><use href="#i-check"/></svg> 选择此目录</button>
+      </div>
+    </div>
+  </div>
 </div>
+
 {% endblock %}

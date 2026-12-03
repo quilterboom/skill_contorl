@@ -1,0 +1,20 @@
+# 本地开发模式 Runner 配置（start_local.py 默认使用此文件）
+# 控制端和 Runner 都在本机，直接执行 ~/.workbuddy/skills 下的 skill
+
+# 本机控制端地址
+server_url: http://127.0.0.1:8000
+
+# Runner 名称（本地模式固定）
+name: local-runner
+
+# 本地 skill 根目录：你机器上已有的 skill 文件夹
+# macOS/Linux: ~/.workbuddy/skills
+# Windows: C:\Users\<你的用户名>\.workbuddy\skills
+skills_root: ~/.workbuddy/skills
+
+# 如需多个根目录，用 | 分隔（解锁注释并按需修改）：
+# skills_roots: ~/.workbuddy/skills | /path/to/other-skills
+
+poll_interval: 2
+heartbeat_interval: 15
+scan_interval: 30

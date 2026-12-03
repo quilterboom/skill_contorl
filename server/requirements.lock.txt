@@ -5,3 +5,4 @@ gunicorn==22.0.0
 asgiref==3.13.0
 sqlparse==0.6.1
 packaging==26.4
+whitenoise==6.8.2

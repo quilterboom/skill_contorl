@@ -21,6 +21,7 @@ urlpatterns = [
     path("api-profiles/save/", views.api_profile_save, name="api_profile_save"),
     path("api-profiles/<int:pk>/delete/", views.api_profile_delete, name="api_profile_delete"),
     path("runners/", views.runners, name="runners"),
+    path("runners/save/", views.runner_save, name="runner_save"),
     path("runners/<int:pk>/toggle/", views.runner_toggle, name="runner_toggle"),
 
     # Runner 内部 API
@@ -32,4 +33,7 @@ urlpatterns = [
     path("api/ai-config/", api.ai_config, name="api_ai_config"),
     path("api/tasks/manual/", api.manual_run, name="api_manual_run"),
     path("api/tasks/cancel/", api.cancel, name="api_cancel"),
+
+    # Web UI 目录选择器
+    path("api/fs/dirs/", api.fs_dirs, name="api_fs_dirs"),
 ]

@@ -8,7 +8,12 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .cron import CronParseError, next_fire_time
+from .cron import (
+    CronParseError,
+    fire_times_between,
+    interval_times_between,
+    next_fire_time,
+)
 from .models import ApiProfile, Runner, Schedule, Skill, TaskRun
 
 logger = logging.getLogger(__name__)
@@ -113,6 +118,74 @@ def compute_next_run(schedule, now=None):
         return timezone.make_aware(naive_next, timezone.get_current_timezone())
     except Exception:
         return naive_next
+
+
+MAX_TIMELINE_PER_SCHEDULE = 48
+MAX_TIMELINE_TOTAL = 200
+
+
+def today_timeline(schedules=None, now=None):
+    """展开今天（本地时区）的所有定时触发点，按时间升序返回。
+
+    返回 (events, truncated)。每个 event 含 schedule/skill/time/past/is_next。
+    """
+    now = now or timezone.now()
+    local_now = timezone.localtime(now)
+    day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    day_end = day_start + timedelta(days=1)
+    naive_start = day_start.replace(tzinfo=None)
+    naive_end = day_end.replace(tzinfo=None)
+
+    if schedules is None:
+        schedules = Schedule.objects.select_related("skill", "skill__runner").all()
+
+    raw = []
+    for schedule in schedules:
+        try:
+            if schedule.kind == Schedule.KIND_CRON:
+                times = fire_times_between(schedule.cron_expr, naive_start, naive_end)
+            elif schedule.kind == Schedule.KIND_INTERVAL:
+                anchor = (
+                    timezone.localtime(schedule.next_run_at).replace(tzinfo=None)
+                    if schedule.next_run_at else naive_start
+                )
+                times = interval_times_between(
+                    anchor, schedule.interval_seconds, naive_start, naive_end
+                )
+            elif schedule.kind == Schedule.KIND_ONCE and schedule.run_at:
+                run_at = timezone.localtime(schedule.run_at).replace(tzinfo=None)
+                times = [run_at] if naive_start <= run_at < naive_end else []
+            else:
+                times = []
+        except (CronParseError, ValueError, TypeError):
+            times = []
+        for item in times[:MAX_TIMELINE_PER_SCHEDULE]:
+            raw.append((item, schedule))
+
+    raw.sort(key=lambda pair: pair[0])
+    truncated = len(raw) > MAX_TIMELINE_TOTAL
+    raw = raw[:MAX_TIMELINE_TOTAL]
+
+    events = []
+    next_marked = False
+    for naive, schedule in raw:
+        try:
+            aware = timezone.make_aware(naive, timezone.get_current_timezone())
+        except Exception:
+            aware = naive
+        past = aware <= now
+        is_next = False
+        if not past and schedule.enabled and not next_marked:
+            is_next = True
+            next_marked = True
+        events.append({
+            "time": aware,
+            "schedule": schedule,
+            "skill": schedule.skill,
+            "past": past,
+            "is_next": is_next,
+        })
+    return events, truncated
 
 
 def refresh_next_runs():
@@ -276,17 +349,23 @@ def discover_skills(runner, payload):
             name = str(item.get("name", "")).strip()
             if not name:
                 continue
-            seen.add(name)
+            try:
+                root_index = max(0, int(item.get("root_index", 0)))
+            except (ValueError, TypeError):
+                root_index = 0
+            seen.add((name, root_index))
             rel_path = str(item.get("path", name)).strip()
             values = dict(
                 description=str(item.get("description", ""))[:5000],
                 rel_path=rel_path,
+                root_index=root_index,
                 entry_command=str(item.get("command", ""))[:1000],
                 entry_source=str(item.get("entry_source", Skill.ENTRY_CONVENTION))[:20],
                 last_seen_at=timezone.now(),
+                enabled=True,
             )
             obj, was_created = Skill.objects.update_or_create(
-                runner=runner, name=name, defaults=values
+                runner=runner, name=name, root_index=root_index, defaults=values
             )
             if was_created:
                 created += 1
@@ -294,5 +373,8 @@ def discover_skills(runner, payload):
                 updated += 1
         # 本次未上报的 skill 标记为软下线（禁用），避免误触发
         if seen:
-            Skill.objects.filter(runner=runner).exclude(name__in=seen).update(enabled=False)
+            stale = Skill.objects.filter(runner=runner)
+            for name, root_index in seen:
+                stale = stale.exclude(name=name, root_index=root_index)
+            stale.update(enabled=False)
     return created, updated

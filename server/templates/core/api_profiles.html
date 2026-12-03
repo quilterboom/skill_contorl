@@ -1,12 +1,14 @@
 {% extends "core/base.html" %}
 {% block title %}AI 配置 - Skill 控制台{% endblock %}
+{% block crumb %}AI 配置{% endblock %}
+{% block page_title %}AI 配置{% endblock %}
+{% block page_subtitle %}控制端与 Runner 共用这套配置。密钥留空表示保持原值，也可指定环境变量名由 Runner 注入{% endblock %}
+{% block page_actions %}<span class="badge info"><svg class="icon" style="width:13px;height:13px"><use href="#i-shield"/></svg> 密钥不明文回显</span>{% endblock %}
 {% block content %}
-<h1>AI 配置</h1>
-<p class="subtitle">控制端与 Runner 共用这套配置。密钥留空表示保持原值；也可指定环境变量名，由 Runner 侧注入。</p>
 
-<div class="section">
+<section class="section">
   <div class="section-head">
-    <h2>{% if editing %}编辑配置：{{ editing.name }}{% else %}新建配置{% endif %}</h2>
+    <h2><svg class="icon"><use href="#i-{% if editing %}edit{% else %}plus{% endif %}"/></svg> {% if editing %}编辑配置：{{ editing.name }}{% else %}新建配置{% endif %}</h2>
     {% if editing %}<a class="btn small" href="{% url 'api_profiles' %}">取消编辑</a>{% endif %}
   </div>
   <form method="post" action="{% url 'api_profile_save' %}">
@@ -20,37 +22,42 @@
       <div class="field"><label>Base URL *</label><input name="base_url" required value="{{ editing.base_url|default:'' }}" placeholder="http://token/inference/v1"></div>
       <div class="field"><label>API 密钥</label><input type="password" name="api_key" placeholder="留空保持当前密钥" autocomplete="new-password"></div>
       <div class="field"><label>密钥环境变量名</label><input name="api_key_env" value="{{ editing.api_key_env|default:'' }}" placeholder="可选，如 AISTACK_API_KEY"></div>
-      <div class="field"><label>默认模型</label><input name="model" value="{{ editing.model|default:'' }}"></div>
-      <div class="field"><label class="checkbox"><input type="checkbox" name="enabled" {% if editing.enabled or not editing %}checked{% endif %} style="width:auto"> 启用</label></div>
-      <div class="field"><label class="checkbox"><input type="checkbox" name="is_default" {% if editing.is_default %}checked{% endif %} style="width:auto"> 设为默认</label></div>
+      <div class="field"><label>默认模型</label><input name="model" value="{{ editing.model|default:'' }}" placeholder="例如：qwen2.5:32b"></div>
+      <div class="field checkbox"><input type="checkbox" name="enabled" id="api_enabled" {% if editing.enabled or not editing %}checked{% endif %}><label for="api_enabled">启用</label></div>
+      <div class="field checkbox"><input type="checkbox" name="is_default" id="api_default" {% if editing.is_default %}checked{% endif %}><label for="api_default">设为默认</label></div>
     </div>
-    <button class="btn primary" type="submit">保存配置</button>
+    <button class="btn primary" type="submit"><svg class="icon"><use href="#i-check"/></svg> 保存配置</button>
   </form>
-</div>
+</section>
 
-<div class="section">
-  <h2>已有配置</h2>
+<section class="section">
+  <div class="section-head"><h2><svg class="icon"><use href="#i-key"/></svg> 已有配置</h2><span class="badge muted">共 {{ items|length }} 个</span></div>
   {% if items %}
-  <table>
-    <thead><tr><th>名称</th><th>Base URL</th><th>密钥</th><th>模型</th><th>状态</th><th>操作</th></tr></thead>
-    <tbody>
-      {% for p in items %}
-      <tr>
-        <td><strong>{{ p.name }}</strong>{% if p.is_default %} <span class="badge info">默认</span>{% endif %}</td>
-        <td><span class="code">{{ p.base_url }}</span></td>
-        <td><span class="code">{{ p.masked_key }}</span>{% if p.api_key_env %}<div class="subtitle" style="margin:2px 0 0">环境变量：{{ p.api_key_env }}</div>{% endif %}</td>
-        <td>{{ p.model|default:"—" }}</td>
-        <td><span class="badge {% if p.enabled %}success{% else %}muted{% endif %}">{% if p.enabled %}启用{% else %}禁用{% endif %}</span></td>
-        <td>
-          <a class="btn small" href="{% url 'api_profiles' %}?edit={{ p.pk }}">编辑</a>
-          <form class="inline" method="post" action="{% url 'api_profile_delete' p.pk %}" data-confirm="确定删除配置「{{ p.name }}」？">
-            {% csrf_token %}<button class="btn small danger" type="submit">删除</button>
-          </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}<div class="empty">还没有 AI 配置。Runner 执行 Skill 时会从 /api/ai-config/ 拉取默认配置。</div>{% endif %}
-</div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>名称</th><th>Base URL</th><th>密钥</th><th>模型</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>
+        {% for p in items %}
+        <tr>
+          <td><strong>{{ p.name }}</strong>{% if p.is_default %} <span class="badge info">默认</span>{% endif %}</td>
+          <td><span class="code">{{ p.base_url }}</span></td>
+          <td><span class="code">{{ p.masked_key }}</span>{% if p.api_key_env %}<div style="font-size:11px;color:var(--muted);margin-top:4px">环境变量：{{ p.api_key_env }}</div>{% endif %}</td>
+          <td>{{ p.model|default:"—" }}</td>
+          <td><span class="badge {% if p.enabled %}success{% else %}muted{% endif %}">{% if p.enabled %}启用{% else %}禁用{% endif %}</span></td>
+          <td>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <a class="btn small" href="{% url 'api_profiles' %}?edit={{ p.pk }}"><svg class="icon"><use href="#i-edit"/></svg> 编辑</a>
+              <form class="inline" method="post" action="{% url 'api_profile_delete' p.pk %}" data-confirm="确定删除配置「{{ p.name }}」？">
+                {% csrf_token %}<button class="btn small danger" type="submit"><svg class="icon"><use href="#i-trash"/></svg></button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty"><svg class="icon"><use href="#i-key"/></svg><div>还没有 AI 配置</div><div style="margin-top:6px;font-size:12px">Runner 执行 Skill 时会从 /api/ai-config/ 拉取默认配置</div></div>{% endif %}
+</section>
+
 {% endblock %}

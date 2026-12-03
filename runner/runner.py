@@ -35,6 +35,7 @@ DEFAULT_CONFIG = {
     "server_url": "http://127.0.0.1:8000",
     "name": "",
     "skills_root": "",
+    "skills_roots": [],
     "poll_interval": 3,
     "heartbeat_interval": 20,
     "scan_interval": 60,
@@ -134,8 +135,8 @@ def detect_entry(skill_dir: Path) -> tuple[str, str]:
     return "", ENTRY_AGENT
 
 
-def scan_skills(root: Path) -> list[dict[str, Any]]:
-    """扫描 skill 根目录。"""
+def scan_skills(root: Path, root_index: int = 0) -> list[dict[str, Any]]:
+    """扫描单个 skill 根目录，上报时携带 root_index 区分多根目录。"""
     if not root.exists():
         log(f"  Skill 根目录不存在: {root}")
         return []
@@ -159,6 +160,7 @@ def scan_skills(root: Path) -> list[dict[str, Any]]:
             "path": child.name,
             "command": command,
             "entry_source": source,
+            "root_index": root_index,
         })
     return items
 
@@ -369,17 +371,34 @@ def main() -> int:
     if args.name:
         cfg.name = args.name
     if args.skills_root:
-        cfg.skills_root = args.skills_root
+        args.skills_root = args.skills_root.strip()
+        if "|" in args.skills_root or "," in args.skills_root:
+            # 命令行也支持多根目录 --skills-root "a|b" 或 "a,b"
+            sep = "|" if "|" in args.skills_root else ","
+            cfg.skills_roots = [p.strip() for p in args.skills_root.split(sep) if p.strip()]
+            cfg.skills_root = ""
+        else:
+            cfg.skills_root = args.skills_root
+            cfg.skills_roots = []
 
+    roots_cfg = list(cfg.skills_roots) if cfg.skills_roots else []
+    if not roots_cfg and cfg.skills_root:
+        roots_cfg = [cfg.skills_root]
     if not cfg.name:
         cfg.name = socket.gethostname()
-    if not cfg.skills_root:
-        log("错误：未配置 skills_root")
+    if not roots_cfg:
+        log("错误：未配置 skills_root 或 skills_roots")
         return 2
 
-    root = Path(cfg.skills_root).expanduser().resolve()
+    roots = [Path(p).expanduser().resolve() for p in roots_cfg]
+    existing_roots = [r for r in roots if r.exists()]
+    if not existing_roots:
+        log(f"错误：配置的根目录都不存在: {roots}")
+        return 2
     client = Client(cfg.server_url)
-    log(f"Runner {cfg.name} 启动 | server={cfg.server_url} | skills_root={root}")
+    log(f"Runner {cfg.name} 启动 | server={cfg.server_url} | 根目录 {len(roots)} 个:")
+    for i, r in enumerate(roots):
+        log(f"  [{i}] {r}{'  (不存在)' if not r.exists() else ''}")
 
     last_heartbeat = 0.0
     last_scan = 0.0
@@ -393,12 +412,15 @@ def main() -> int:
                     client.post("/api/heartbeat/", {
                         "name": cfg.name,
                         "machine_id": f"{platform.system()}/{platform.machine()}/{socket.gethostname()}",
-                        "skills_root": str(root),
+                        "skills_root": str(roots[0]) if roots else "",
+                        "skills_roots": [str(r) for r in roots],
                     })
                     last_heartbeat = now
 
                 if now - last_scan >= cfg.scan_interval:
-                    skills = scan_skills(root)
+                    skills = []
+                    for i, r in enumerate(roots):
+                        skills.extend(scan_skills(r, root_index=i))
                     resp = client.post("/api/skills/report/", {
                         "runner": cfg.name, "skills": skills,
                     })
@@ -409,7 +431,9 @@ def main() -> int:
                 if resp.get("ok") and resp.get("task"):
                     task = resp["task"]
                     log(f"  领取任务 {task['run_id']} / {task['skill_name']}")
-                    exit_code, output, error = execute_task(task, cfg, root, client)
+                    root_index = int(task.get("root_index", 0) or 0)
+                    task_root = roots[root_index] if 0 <= root_index < len(roots) else roots[0]
+                    exit_code, output, error = execute_task(task, cfg, task_root, client)
                     timed_out = "超过" in error and "秒" in error
                     try:
                         result = client.post("/api/tasks/finish/", {
@@ -460,6 +484,17 @@ def load_config(path: str) -> Config:
         key = key.strip()
         value = value.strip().strip("'\"")
         if not key or not value:
+            continue
+        if key == "skills_roots":
+            # 支持两种写法：
+            #   skills_roots: ["/path/a", "/path/b"]
+            #   skills_roots: /path/a | /path/b
+            raw = value.strip()
+            if raw.startswith("[") and raw.endswith("]"):
+                parts = [p.strip().strip("'\"") for p in raw[1:-1].split(",")]
+            else:
+                parts = [p.strip().strip("'\"") for p in raw.split("|")]
+            config["skills_roots"] = [p for p in parts if p]
             continue
         if key == "poll_interval" or key == "heartbeat_interval" or key == "scan_interval":
             try:

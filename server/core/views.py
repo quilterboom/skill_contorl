@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 
 from .cron import CronParseError, validate_cron
 from .models import ApiProfile, Runner, Schedule, Skill, TaskRun
-from .services import compute_next_run, create_task, refresh_next_runs
+from .services import compute_next_run, create_task, refresh_next_runs, today_timeline
 
 
 def dashboard(request):
@@ -76,10 +76,17 @@ def schedules(request):
             editing = Schedule.objects.get(pk=int(edit_pk))
         except (Schedule.DoesNotExist, ValueError):
             pass
+    timeline, timeline_truncated = today_timeline(items)
+    shown_ids = {event["schedule"].pk for event in timeline}
+    orphans = [schedule for schedule in items if schedule.pk not in shown_ids]
     return render(request, "core/schedules.html", {
         "items": items,
         "skills": form_skill,
         "editing": editing,
+        "timeline": timeline,
+        "timeline_truncated": timeline_truncated,
+        "orphans": orphans,
+        "today": timezone.localdate(),
         "cron_help": "分 时 日 月 周，如 0 9 * * 1-5 表示工作日 9:00",
     })
 
@@ -175,12 +182,11 @@ def tasks(request):
         qs = qs.filter(status=status_filter)
     return render(request, "core/tasks.html", {
         "items": qs[:200],
-        "status_choices": TaskRun.STATUS_CHOICES,
+        "status_choices": [
+            (value, label, TaskRun.objects.filter(status=value).count())
+            for value, label in TaskRun.STATUS_CHOICES
+        ],
         "status_filter": status_filter,
-        "status_counts": {
-            value: TaskRun.objects.filter(status=value).count()
-            for value, _ in TaskRun.STATUS_CHOICES
-        },
     })
 
 
@@ -263,10 +269,58 @@ def api_profile_delete(request, pk):
 
 
 def runners(request):
+    editing_id = request.GET.get("edit", "").strip()
+    editing = None
+    if editing_id.isdigit():
+        editing = Runner.objects.filter(pk=int(editing_id)).first()
+    # 已上报过的根目录，供选择器快速选取（远端 Runner 的路径也能点到）
+    known_roots: list[str] = []
+    for runner in Runner.objects.all():
+        for root in runner.root_list():
+            if root not in known_roots:
+                known_roots.append(root)
     return render(request, "core/runners.html", {
         "items": Runner.objects.all(),
+        "editing": editing,
         "timeout": settings.RUNNER_HEARTBEAT_TIMEOUT,
+        "known_roots": known_roots,
     })
+
+
+@require_POST
+def runner_save(request):
+    pk = request.POST.get("pk", "").strip()
+    name = request.POST.get("name", "").strip()
+    if not name:
+        messages.error(request, "Runner 名称不能为空")
+        return redirect("runners")
+    roots = request.POST.get("skills_roots", "").strip()
+    if pk.isdigit():
+        obj = get_object_or_404(Runner, pk=int(pk))
+        old_name = obj.name
+        obj.name = name
+        obj.machine_id = request.POST.get("machine_id", "").strip()
+        obj.skills_root = request.POST.get("skills_root", "").strip()
+        obj.skills_roots = roots
+        obj.enabled = request.POST.get("enabled") == "on"
+        obj.save()
+        if old_name != name:
+            messages.success(request, f"Runner 已重命名：{old_name} → {name}（请同步修改 Runner 配置）")
+        else:
+            messages.success(request, f"Runner {name} 已更新")
+    else:
+        if Runner.objects.filter(name=name).exists():
+            messages.error(request, f"Runner 名称「{name}」已存在")
+            return redirect("runners")
+        Runner.objects.create(
+            name=name,
+            machine_id=request.POST.get("machine_id", "").strip(),
+            skills_root=request.POST.get("skills_root", "").strip(),
+            skills_roots=roots,
+            enabled=request.POST.get("enabled") == "on",
+        )
+        messages.success(request, f"Runner {name} 已创建")
+    return redirect("runners")
 
 
 @require_POST
